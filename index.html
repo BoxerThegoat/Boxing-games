@@ -1,0 +1,180 @@
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+let player, enemy, gameOver;
+
+const pBar = document.getElementById("playerHealth");
+const eBar = document.getElementById("enemyHealth");
+const message = document.getElementById("message");
+
+const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
+
+let enemyTimerId = null;
+let flash = { player: 0, enemy: 0 };
+let punchFx = { on: false, t: 0, dir: 1 };
+let blockCooldown = false;
+
+function resetState() {
+  player = { x: 60, y: 140, hp: 100, blocking: false };
+  enemy  = { x: 260, y: 140, hp: 100 };
+  gameOver = false;
+  flash.player = 0;
+  flash.enemy = 0;
+  punchFx.on = false;
+  punchFx.t = 0;
+  blockCooldown = false;
+  message.textContent = "A punch. S block.";
+  updateBars();
+  startEnemyTimer();
+}
+
+function startEnemyTimer() {
+  if (enemyTimerId) clearInterval(enemyTimerId);
+  enemyTimerId = setInterval(() => {
+    if (!gameOver) enemyAttack();
+  }, 700);
+}
+
+function updateBars() {
+  player.hp = clamp(player.hp, 0, 100);
+  enemy.hp  = clamp(enemy.hp, 0, 100);
+  pBar.style.width = player.hp + "%";
+  eBar.style.width = enemy.hp + "%";
+}
+
+function drawFighter(x, y, baseColor, isHit) {
+  ctx.fillStyle = isHit ? "white" : baseColor;
+  ctx.fillRect(x - 10, y - 30, 20, 40);
+  ctx.beginPath();
+  ctx.arc(x, y - 40, 10, 0, Math.PI * 2);
+  ctx.fill();
+
+  if (baseColor === "cyan") {
+    ctx.fillStyle = player.blocking ? "#00ffaa" : "#0aa";
+    ctx.fillRect(x + 10, y - 20, 8, 16);
+  }
+}
+
+function drawRing() {
+  ctx.fillStyle = "#1f1f1f";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  ctx.strokeStyle = "#b30000";
+  ctx.lineWidth = 4;
+  ctx.strokeRect(10, 20, canvas.width - 20, canvas.height - 30);
+
+  ctx.fillStyle = "#000";
+  ctx.fillRect(0, 200, canvas.width, 40);
+}
+
+function drawPunch() {
+  if (!punchFx.on) return;
+
+  punchFx.t += 0.12;
+  const reach = Math.sin(Math.min(punchFx.t, Math.PI)) * 28;
+
+  const fromX = player.x + 10;
+  const y = player.y - 20;
+
+  ctx.fillStyle = "yellow";
+  ctx.fillRect(fromX, y, reach, 6);
+
+  if (punchFx.t >= Math.PI) {
+    punchFx.on = false;
+    punchFx.t = 0;
+  }
+}
+
+function draw() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  drawRing();
+
+  if (flash.player > 0) flash.player -= 1;
+  if (flash.enemy > 0) flash.enemy -= 1;
+
+  drawFighter(player.x, player.y, "cyan", flash.player > 0);
+  drawFighter(enemy.x, enemy.y, "red", flash.enemy > 0);
+
+  drawPunch();
+
+  requestAnimationFrame(draw);
+}
+
+function endGame(win) {
+  gameOver = true;
+  message.textContent = win ? "🏆 YOU ARE THE CHAMPION!" : "❌ YOU LOST!";
+  if (enemyTimerId) clearInterval(enemyTimerId);
+  enemyTimerId = null;
+}
+
+function punch() {
+  if (gameOver) return;
+
+  punchFx.on = true;
+  punchFx.t = 0;
+
+  const damage = Math.floor(Math.random() * 12) + 6;
+  enemy.hp -= damage;
+  flash.enemy = 6;
+
+  if (enemy.hp <= 0) {
+    enemy.hp = 0;
+    updateBars();
+    endGame(true);
+    return;
+  }
+
+  updateBars();
+}
+
+function block() {
+  if (gameOver) return;
+  if (blockCooldown) return;
+
+  player.blocking = true;
+  blockCooldown = true;
+  message.textContent = "Blocking";
+
+  setTimeout(() => {
+    player.blocking = false;
+    message.textContent = "A punch. S block.";
+  }, 450);
+
+  setTimeout(() => {
+    blockCooldown = false;
+  }, 900);
+}
+
+function enemyAttack() {
+  if (gameOver) return;
+
+  let damage = Math.floor(Math.random() * 10) + 5;
+  if (player.blocking) damage = 2;
+
+  player.hp -= damage;
+  flash.player = 6;
+
+  if (player.hp <= 0) {
+    player.hp = 0;
+    updateBars();
+    endGame(false);
+    return;
+  }
+
+  updateBars();
+}
+
+function restart() {
+  resetState();
+}
+
+document.addEventListener("keydown", e => {
+  if (e.key === "a" || e.key === "A") punch();
+  if (e.key === "s" || e.key === "S") block();
+  if (e.key === "r" || e.key === "R") restart();
+});
+
+resetState();
+draw();
+</script>
